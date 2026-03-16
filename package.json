@@ -22,7 +22,8 @@
     "run:win": "powershell -ExecutionPolicy Bypass -File scripts/run.ps1",
     "chrome:win": "powershell -ExecutionPolicy Bypass -File scripts/launch-chrome.ps1",
     "agent:win": "powershell -ExecutionPolicy Bypass -File scripts/run-agent.ps1",
-    "api:stop:unix": "bash -lc \"fuser -k 3000/tcp || true\""
+    "api:stop:unix": "bash -lc \"fuser -k 3000/tcp || true\"",
+    "web": "node -e \"console.log('Open http://127.0.0.1:3000/web after npm run api')\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",

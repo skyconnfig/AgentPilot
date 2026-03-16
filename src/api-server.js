@@ -194,6 +194,182 @@ function platformCapabilities() {
   };
 }
 
+
+
+function listMcpTools() {
+  return [
+    {
+      name: 'ask_chatgpt',
+      source: 'src/mcp-server.js',
+      description: 'Call ChatGPT web once and return complete response',
+      inputSchema: { message: 'string' },
+    },
+  ];
+}
+
+function normalizeAutomationActions(actions = []) {
+  if (!Array.isArray(actions)) return [];
+  return actions.map((a, idx) => ({
+    index: idx,
+    action: a?.action,
+    url: a?.url,
+    selector: a?.selector,
+    text: a?.text,
+    timeoutMs: a?.timeoutMs,
+    path: a?.path,
+  }));
+}
+
+async function runWebAutomation(payload = {}) {
+  const { actions = [], validateOnly = false, cdpUrl } = payload;
+  const normalized = normalizeAutomationActions(actions);
+  if (!normalized.length) {
+    return { ok: false, status: 400, error: 'actions is required' };
+  }
+
+  const unsupported = normalized.filter(a => !['goto', 'click', 'type', 'waitForSelector', 'extractText', 'screenshot'].includes(a.action));
+  if (unsupported.length) {
+    return { ok: false, status: 400, error: 'Unsupported actions: ' + unsupported.map(a => a.action).join(', ') };
+  }
+
+  if (validateOnly) {
+    return { ok: true, data: { validateOnly: true, actions: normalized } };
+  }
+
+  const config = loadConfig();
+  const finalCdp = cdpUrl || config?.llm?.cdp?.url || 'http://127.0.0.1:9222';
+
+  let puppeteer;
+  try {
+    puppeteer = (await import('puppeteer-core')).default;
+  } catch (e) {
+    return { ok: false, status: 500, error: 'puppeteer-core not available: ' + e.message };
+  }
+
+  let browser;
+  try {
+    browser = await puppeteer.connect({ browserURL: finalCdp, defaultViewport: null });
+  } catch (e) {
+    return { ok: false, status: 500, error: 'Cannot connect to CDP: ' + e.message };
+  }
+
+  const artifacts = [];
+  const extracted = [];
+  try {
+    const pages = await browser.pages();
+    const page = pages[0] || await browser.newPage();
+
+    for (const step of normalized) {
+      const timeout = Number(step.timeoutMs) || 15000;
+      if (step.action === 'goto') {
+        if (!step.url) throw new Error('goto requires url');
+        await page.goto(step.url, { waitUntil: 'domcontentloaded', timeout });
+      } else if (step.action === 'click') {
+        if (!step.selector) throw new Error('click requires selector');
+        await page.waitForSelector(step.selector, { timeout });
+        await page.click(step.selector);
+      } else if (step.action === 'type') {
+        if (!step.selector) throw new Error('type requires selector');
+        await page.waitForSelector(step.selector, { timeout });
+        await page.type(step.selector, step.text ?? '');
+      } else if (step.action === 'waitForSelector') {
+        if (!step.selector) throw new Error('waitForSelector requires selector');
+        await page.waitForSelector(step.selector, { timeout });
+      } else if (step.action === 'extractText') {
+        if (!step.selector) throw new Error('extractText requires selector');
+        await page.waitForSelector(step.selector, { timeout });
+        const value = await page.$eval(step.selector, el => (el.innerText || el.textContent || '').trim());
+        extracted.push({ selector: step.selector, text: value });
+      } else if (step.action === 'screenshot') {
+        const out = step.path || `automation-${Date.now()}.png`;
+        await page.screenshot({ path: out, fullPage: true });
+        artifacts.push(out);
+      }
+    }
+
+    return { ok: true, data: { actions: normalized, extracted, artifacts } };
+  } catch (e) {
+    return { ok: false, status: 500, error: e.message };
+  } finally {
+    await browser.disconnect().catch(() => {});
+  }
+}
+
+function webConsoleHtml() {
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentPilot Web Console</title>
+  <style>
+    body{font-family:system-ui,Arial;padding:20px;max-width:900px;margin:0 auto}
+    textarea{width:100%;min-height:120px}
+    button{margin-right:8px;margin-top:8px}
+    pre{background:#111;color:#0f0;padding:12px;white-space:pre-wrap;border-radius:8px}
+  </style>
+</head>
+<body>
+  <h2>AgentPilot Web Console</h2>
+  <p>支持本地语音输入（浏览器 Web Speech API）与 Chat 请求。</p>
+  <textarea id="msg" placeholder="输入任务，或点击语音输入"></textarea><br/>
+  <button id="voiceBtn">🎤 语音输入</button>
+  <button id="sendBtn">发送 /chat</button>
+  <button id="stopVoiceBtn">停止语音</button>
+  <pre id="out">ready</pre>
+  <script>
+    const out = document.getElementById('out');
+    const msg = document.getElementById('msg');
+    let rec = null;
+
+    function log(v){ out.textContent = typeof v === 'string' ? v : JSON.stringify(v,null,2); }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      rec = new SpeechRecognition();
+      rec.lang = navigator.language || 'zh-CN';
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.onresult = (event) => {
+        let finalText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalText += t;
+        }
+        if (finalText) {
+          msg.value = (msg.value ? msg.value + ' ' : '') + finalText.trim();
+        }
+      };
+      rec.onerror = (e) => log('voice error: ' + e.error);
+    } else {
+      log('当前浏览器不支持 Web Speech API，建议使用 Chrome。');
+    }
+
+    document.getElementById('voiceBtn').onclick = () => {
+      if (!rec) return log('语音不可用');
+      rec.start();
+      log('语音识别已启动，请说话...');
+    };
+    document.getElementById('stopVoiceBtn').onclick = () => {
+      if (rec) rec.stop();
+      log('语音识别已停止');
+    };
+    document.getElementById('sendBtn').onclick = async () => {
+      const message = msg.value.trim();
+      if (!message) return log('请输入内容');
+      log('请求中...');
+      const r = await fetch('/chat', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ message })
+      });
+      const j = await r.json();
+      log(j);
+    };
+  </script>
+</body>
+</html>`;
+}
+
 function getPathname(url) {
   try {
     let p = new URL(url || '/', 'http://localhost').pathname;
@@ -417,10 +593,14 @@ async function _pollDomUntilFinal(agentId, maxMs = 240_000) {
 
   if (req.method === 'GET' && pathname === '/v1/features') {
     const skills = listLocalSkills();
+    const tools = listMcpTools();
     const data = {
       ...platformCapabilities(),
-      endpoints: ['/chat', '/poll', '/v1/chat/completions', '/v1/models', '/v1/features', '/v1/skills'],
+      endpoints: ['/chat', '/poll', '/v1/chat/completions', '/v1/models', '/v1/features', '/v1/capabilities', '/v1/skills', '/v1/mcp/tools', '/v1/web/automate', '/web'],
       skillsCount: skills.length,
+      mcpToolsCount: tools.length,
+      supportsWebAutomation: true,
+      supportsVoiceInputInWebConsole: true,
     };
     res.writeHead(200);
     res.end(JSON.stringify({ object: 'agentpilot.features', data }));
@@ -431,6 +611,58 @@ async function _pollDomUntilFinal(agentId, maxMs = 240_000) {
     const skills = listLocalSkills();
     res.writeHead(200);
     res.end(JSON.stringify({ object: 'list', data: skills }));
+    return;
+  }
+
+
+  if (req.method === 'GET' && pathname === '/web') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(webConsoleHtml());
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/v1/mcp/tools') {
+    const tools = listMcpTools();
+    res.writeHead(200);
+    res.end(JSON.stringify({ object: 'list', data: tools }));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/v1/capabilities') {
+    const skills = listLocalSkills();
+    const tools = listMcpTools();
+    const data = {
+      ...platformCapabilities(),
+      endpoints: ['/chat', '/poll', '/v1/chat/completions', '/v1/models', '/v1/features', '/v1/skills', '/v1/mcp/tools', '/v1/web/automate', '/web'],
+      skillsCount: skills.length,
+      mcpToolsCount: tools.length,
+      supportsWebAutomation: true,
+      supportsVoiceInputInWebConsole: true,
+    };
+    res.writeHead(200);
+    res.end(JSON.stringify({ object: 'agentpilot.capabilities', data }));
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/v1/web/automate') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    let parsed;
+    try {
+      parsed = body ? JSON.parse(body) : {};
+    } catch (_) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: { message: 'Invalid JSON' } }));
+      return;
+    }
+    const result = await runWebAutomation(parsed);
+    if (!result.ok) {
+      res.writeHead(result.status || 500);
+      res.end(JSON.stringify({ ok: false, error: result.error }));
+      return;
+    }
+    res.writeHead(200);
+    res.end(JSON.stringify({ ok: true, ...result.data }));
     return;
   }
 

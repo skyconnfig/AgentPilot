@@ -38,6 +38,7 @@ npm run chrome    # Start Chrome, open https://chatgpt.com/ in browser and log i
 | `npm run agent` | Start agent loop (auto-start API when needed) |
 | `npm run mcp` | Start MCP server (`ask_chatgpt` tool) |
 | `npm run run:win` | Legacy Windows PowerShell one-shot runner |
+| `npm run web` | Open local Web Console (`/web`) with voice input support |
 
 ## Agent
 
@@ -53,6 +54,25 @@ New API endpoints for web feature discovery:
 
 - `GET /v1/features` — show platform capabilities (`skills` / `mcp` / `agent` / command support)
 - `GET /v1/skills` — list learned local skills from `agent/skills/*.json`
+
+## Web automation
+
+- `POST /v1/web/automate` supports browser automation actions via CDP (`goto`, `click`, `type`, `waitForSelector`, `extractText`, `screenshot`).
+- Use `{"validateOnly": true, "actions": [...]}` to validate action schema without connecting to Chrome.
+
+Example:
+
+```bash
+curl -s http://127.0.0.1:3000/v1/web/automate \
+  -H 'Content-Type: application/json' \
+  -d '{"validateOnly":true,"actions":[{"action":"goto","url":"https://example.com"},{"action":"extractText","selector":"h1"}]}'
+```
+
+## Local voice input (speech-to-text)
+
+- Open `http://127.0.0.1:3000/web` and click **🎤 语音输入**.
+- The Web Console uses browser Web Speech API to transcribe local microphone audio directly into the input box.
+- Recommended browser: Chrome/Chromium.
 
 ## Known issues
 
