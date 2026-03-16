@@ -66,6 +66,8 @@ The CDP connection to Chrome is gone. Run `npm run chrome` (or `npm run run`) ag
 - [ ] Vision module
 - [ ] Voice input
 
+See detailed execution roadmap: [`docs/extension-roadmap.md`](docs/extension-roadmap.md).
+
 ## License
 
 MIT
