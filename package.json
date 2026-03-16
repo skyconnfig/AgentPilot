@@ -11,14 +11,18 @@
     "api:stop": "powershell -ExecutionPolicy Bypass -File scripts/kill-port-3000.ps1",
     "test-api": "curl -s http://127.0.0.1:3000/v1/models",
     "ngrok": "powershell -ExecutionPolicy Bypass -File scripts/ngrok.ps1",
-    "run": "powershell -ExecutionPolicy Bypass -File scripts/run.ps1",
-    "chrome": "powershell -ExecutionPolicy Bypass -File scripts/launch-chrome.ps1",
+    "run": "node scripts/run.mjs",
+    "chrome": "node scripts/launch-chrome.mjs",
     "check": "powershell -ExecutionPolicy Bypass -File scripts/check-cdp.ps1",
     "auth": "node src/chatgpt-web-client.js auth",
     "chat": "node src/chatgpt-web-client.js chat",
     "mcp": "node src/mcp-server.js",
-    "agent": "powershell -ExecutionPolicy Bypass -File scripts/run-agent.ps1",
-    "agent:raw": "python agent/agent_loop.py"
+    "agent": "node scripts/run-agent.mjs",
+    "agent:raw": "python agent/agent_loop.py",
+    "run:win": "powershell -ExecutionPolicy Bypass -File scripts/run.ps1",
+    "chrome:win": "powershell -ExecutionPolicy Bypass -File scripts/launch-chrome.ps1",
+    "agent:win": "powershell -ExecutionPolicy Bypass -File scripts/run-agent.ps1",
+    "api:stop:unix": "bash -lc \"fuser -k 3000/tcp || true\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",

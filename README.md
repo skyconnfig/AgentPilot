@@ -16,7 +16,7 @@ Drive local chat and task execution via ChatGPT web — **no API key, no token l
   ```
 - **Python 3** · Required for the agent (e.g. `agent_loop.py`, executor). [Download](https://www.python.org/downloads/) or `winget install Python.Python.3.12`.
 - **Chrome** browser
-- **Windows** (PowerShell)
+- **Cross-platform**: Windows / macOS / Linux (Chrome/Chromium + Python 3)
 
 ## Install and first run
 
@@ -33,9 +33,11 @@ npm run chrome    # Start Chrome, open https://chatgpt.com/ in browser and log i
 |---------|-------------|
 | `npm run run` | **One-shot run**: Chrome → API → Agent (recommended) |
 | `npm run run -- your task` | One-shot run with task, e.g. `npm run run -- find 10 today news and put on desktop` |
-| `npm run chrome` | Start Chrome only (log in at chatgpt.com) |
+| `npm run chrome` | Start Chrome/Chromium with CDP (cross-platform), then log in at chatgpt.com |
 | `npm run api` | Start API server only (port 3000) |
-| `npm run agent` | Start agent only (Chrome + API must be running first) |
+| `npm run agent` | Start agent loop (auto-start API when needed) |
+| `npm run mcp` | Start MCP server (`ask_chatgpt` tool) |
+| `npm run run:win` | Legacy Windows PowerShell one-shot runner |
 
 ## Agent
 
@@ -43,6 +45,14 @@ npm run chrome    # Start Chrome, open https://chatgpt.com/ in browser and log i
 - **Self-learning**: learned skills are saved as skills to avoid forgetting.
 - Use **`/new`** to start a new conversation (e.g. `npm run agent "/new your task"` or type `/new task` in interactive mode).
 - Example: `npm run agent "push this repo to branch AgentPilotCN"`; output goes to terminal; some tasks (e.g. "10 news today") write a txt on the desktop.
+
+
+## Web capabilities
+
+New API endpoints for web feature discovery:
+
+- `GET /v1/features` — show platform capabilities (`skills` / `mcp` / `agent` / command support)
+- `GET /v1/skills` — list learned local skills from `agent/skills/*.json`
 
 ## Known issues
 

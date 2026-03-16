@@ -157,6 +157,43 @@ async function handleChatCompletions(body) {
   }
 }
 
+
+function listLocalSkills() {
+  const skillsDir = path.join(__dirname, '..', 'agent', 'skills');
+  if (!fs.existsSync(skillsDir)) return [];
+  const out = [];
+  for (const file of fs.readdirSync(skillsDir)) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      const raw = fs.readFileSync(path.join(skillsDir, file), 'utf-8');
+      const skill = JSON.parse(raw);
+      out.push({
+        name: skill.name ?? file.replace(/\.json$/, ''),
+        description: skill.description ?? '',
+        patterns: skill.patterns ?? [],
+        success_count: skill.success_count ?? 0,
+        last_used: skill.last_used ?? '',
+      });
+    } catch (_) {}
+  }
+  return out.sort((a, b) => (b.success_count ?? 0) - (a.success_count ?? 0));
+}
+
+function platformCapabilities() {
+  const isWin = process.platform === 'win32';
+  return {
+    platform: process.platform,
+    commands: isWin ? ['powershell', 'cmd', 'python', 'file_op'] : ['bash', 'python', 'file_op'],
+    webFeatures: {
+      chat: true,
+      openaiCompat: true,
+      mcp: true,
+      agent: true,
+      skills: true,
+    },
+  };
+}
+
 function getPathname(url) {
   try {
     let p = new URL(url || '/', 'http://localhost').pathname;
@@ -374,6 +411,26 @@ async function _pollDomUntilFinal(agentId, maxMs = 240_000) {
     const cached = _replyCache[agentId] ?? { text: '', generating: false, updatedAt: 0 };
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: true, ...cached }));
+    return;
+  }
+
+
+  if (req.method === 'GET' && pathname === '/v1/features') {
+    const skills = listLocalSkills();
+    const data = {
+      ...platformCapabilities(),
+      endpoints: ['/chat', '/poll', '/v1/chat/completions', '/v1/models', '/v1/features', '/v1/skills'],
+      skillsCount: skills.length,
+    };
+    res.writeHead(200);
+    res.end(JSON.stringify({ object: 'agentpilot.features', data }));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/v1/skills') {
+    const skills = listLocalSkills();
+    res.writeHead(200);
+    res.end(JSON.stringify({ object: 'list', data: skills }));
     return;
   }
 
